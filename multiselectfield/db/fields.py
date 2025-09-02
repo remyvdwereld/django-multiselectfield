@@ -22,7 +22,11 @@ from django.db import models
 from django.utils.text import capfirst
 from django.core import exceptions
 
-from ..forms.fields import MultiSelectFormField, MinChoicesValidator, MaxChoicesValidator
+from ..forms.fields import (
+    MultiSelectFormField,
+    MinChoicesValidator,
+    MaxChoicesValidator,
+)
 from ..utils import get_max_length
 from ..validators import MaxValueMultiFieldValidator
 
@@ -31,18 +35,18 @@ if sys.version_info < (3,):
 else:
     string_type = str
 
-# Code from six egg https://bitbucket.org/gutworth/six/src/a3641cb211cc360848f1e2dd92e9ae6cd1de55dd/six.py?at=default
-
 
 def add_metaclass(metaclass):
     """Class decorator for creating a class with a metaclass."""
+
     def wrapper(cls):
         orig_vars = cls.__dict__.copy()
-        orig_vars.pop('__dict__', None)
-        orig_vars.pop('__weakref__', None)
-        for slots_var in orig_vars.get('__slots__', ()):
+        orig_vars.pop("__dict__", None)
+        orig_vars.pop("__weakref__", None)
+        for slots_var in orig_vars.get("__slots__", ()):
             orig_vars.pop(slots_var)
         return metaclass(cls.__name__, cls.__bases__, orig_vars)
+
     return wrapper
 
 
@@ -53,16 +57,19 @@ class MSFList(list):
         super(MSFList, self).__init__(*args, **kwargs)
 
     def __str__(msgl):
-        l = [msgl.choices.get(int(i)) if i.isdigit() else msgl.choices.get(i) for i in msgl]
-        return u', '.join([string_type(s) for s in l])
+        values = [
+            msgl.choices.get(int(i)) if i.isdigit() else msgl.choices.get(i)
+            for i in msgl
+        ]
+        return ", ".join(string_type(s) for s in values)
 
 
 class MultiSelectField(models.CharField):
-    """ Choice values can not contain commas. """
+    """Choice values can not contain commas."""
 
     def __init__(self, *args, **kwargs):
-        self.min_choices = kwargs.pop('min_choices', None)
-        self.max_choices = kwargs.pop('max_choices', None)
+        self.min_choices = kwargs.pop("min_choices", None)
+        self.max_choices = kwargs.pop("max_choices", None)
         super(MultiSelectField, self).__init__(*args, **kwargs)
         self.max_length = get_max_length(self.choices, self.max_length)
         self.validators.append(MaxValueMultiFieldValidator(self.max_length))
@@ -72,23 +79,28 @@ class MultiSelectField(models.CharField):
             self.validators.append(MaxChoicesValidator(self.max_choices))
 
     def _get_flatchoices(self):
-        l = super().flatchoices
+        choices_list = super().flatchoices
 
         class MSFFlatchoices(list):
             # Used to trick django.contrib.admin.utils.display_for_field into
-            # not treating the list of values as a dictionary key (which errors
-            # out)
+            # not treating the list of values as a dictionary key 
+            # (which errors out)
             def __bool__(self):
                 return False
+
             __nonzero__ = __bool__
-        return MSFFlatchoices(l)
+
+        return MSFFlatchoices(choices_list)
+
     flatchoices = property(_get_flatchoices)
 
     def get_choices_default(self):
         return self.get_choices(include_blank=False)
 
     def get_choices_selected(self, arr_choices):
-        named_groups = arr_choices and isinstance(arr_choices[0][1], (list, tuple))
+        named_groups = arr_choices and isinstance(
+            arr_choices[0][1], (list, tuple)
+        )
         choices_selected = []
         if named_groups:
             for choice_group_selected in arr_choices:
@@ -106,11 +118,16 @@ class MultiSelectField(models.CharField):
     def validate(self, value, model_instance):
         arr_choices = self.get_choices_selected(self.get_choices_default())
         for opt_select in value:
-            if (opt_select not in arr_choices):
+            if opt_select not in arr_choices:
                 if VERSION >= (1, 6):
-                    raise exceptions.ValidationError(self.error_messages['invalid_choice'] % {"value": value})
+                    raise exceptions.ValidationError(
+                        self.error_messages["invalid_choice"]
+                        % {"value": value}
+                    )
                 else:
-                    raise exceptions.ValidationError(self.error_messages['invalid_choice'] % value)
+                    raise exceptions.ValidationError(
+                        self.error_messages["invalid_choice"] % value
+                    )
 
     def get_default(self):
         default = super(MultiSelectField, self).get_default()
@@ -119,19 +136,21 @@ class MultiSelectField(models.CharField):
         return default
 
     def formfield(self, **kwargs):
-        defaults = {'required': not self.blank,
-                    'label': capfirst(self.verbose_name),
-                    'help_text': self.help_text,
-                    'choices': self.choices,
-                    'max_length': self.max_length,
-                    'max_choices': self.max_choices}
+        defaults = {
+            "required": not self.blank,
+            "label": capfirst(self.verbose_name),
+            "help_text": self.help_text,
+            "choices": self.choices,
+            "max_length": self.max_length,
+            "max_choices": self.max_choices,
+        }
         if self.has_default():
-            defaults['initial'] = self.get_default()
+            defaults["initial"] = self.get_default()
         defaults.update(kwargs)
         return MultiSelectFormField(**defaults)
 
     def get_prep_value(self, value):
-        return '' if value is None else ",".join(value)
+        return "" if value is None else ",".join(value)
 
     def get_db_prep_value(self, value, connection, prepared=False):
         if not prepared and not isinstance(value, string_type):
@@ -142,7 +161,11 @@ class MultiSelectField(models.CharField):
         choices = dict(self.flatchoices)
 
         if value:
-            return value if isinstance(value, list) else MSFList(choices, value.split(','))
+            return (
+                value
+                if isinstance(value, list)
+                else MSFList(choices, value.split(","))
+            )
         return MSFList(choices, [])
 
     def from_db_value(self, value, expression, connection):
@@ -153,6 +176,7 @@ class MultiSelectField(models.CharField):
     def contribute_to_class(self, cls, name):
         super(MultiSelectField, self).contribute_to_class(cls, name)
         if self.choices:
+
             def get_list(obj):
                 fieldname = name
                 choicedict = dict(self.choices)
@@ -162,7 +186,9 @@ class MultiSelectField(models.CharField):
                         item_display = choicedict.get(value, None)
                         if item_display is None:
                             try:
-                                item_display = choicedict.get(int(value), value)
+                                item_display = choicedict.get(
+                                    int(value), value
+                                )
                             except (ValueError, TypeError):
                                 item_display = value
                         display.append(string_type(item_display))
@@ -170,10 +196,11 @@ class MultiSelectField(models.CharField):
 
             def get_display(obj):
                 return ", ".join(get_list(obj))
+
             get_display.short_description = self.verbose_name
 
-            setattr(cls, 'get_%s_list' % self.name, get_list)
-            setattr(cls, 'get_%s_display' % self.name, get_display)
+            setattr(cls, "get_%s_list" % self.name, get_list)
+            setattr(cls, "get_%s_display" % self.name, get_display)
 
 
 if VERSION < (1, 8):
@@ -181,6 +208,9 @@ if VERSION < (1, 8):
 
 try:
     from south.modelsinspector import add_introspection_rules
-    add_introspection_rules([], [r'^multiselectfield\.db.fields\.MultiSelectField'])
+
+    add_introspection_rules(
+        [], [r"^multiselectfield\.db.fields\.MultiSelectField"]
+    )
 except ImportError:
     pass
